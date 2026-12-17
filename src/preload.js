@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('saovivo', {
   disconnectOutputChat: () => ipcRenderer.invoke('output-chat:disconnect'),
   askOutputChat: request => ipcRenderer.invoke('output-chat:ask', request),
   loadState: () => ipcRenderer.invoke('state:load'),
+  remoteControl: action => ipcRenderer.invoke('remote:control', action),
   getAppVersion: () => ipcRenderer.invoke('app:version'),
   saveState: (state) => ipcRenderer.invoke('state:save', state),
   ingestYouTube: (payload) => ipcRenderer.invoke('youtube:ingest', payload),

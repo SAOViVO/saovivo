@@ -1,6 +1,6 @@
 {
   "name": "saovivo-studio-piloto",
-  "version": "2.0.14",
+  "version": "2.0.15",
   "description": "Colas de archivos locales y videos de YouTube para transmitir en vivo de forma continua.",
   "main": "src/main.js",
   "author": {

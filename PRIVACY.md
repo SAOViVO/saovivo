@@ -13,6 +13,14 @@ SAOViVO funciona localmente, no exige una cuenta propia y no incorpora telemetr�
 - Los logs operativos se guardan en `Documentos\SAOViVO Data\logs` y sanitizan stream keys, tokens, cookies y URLs firmadas conocidas.
 - Los archivos originales elegidos por el usuario nunca se modifican ni se eliminan. SAOViVO crea copias temporales de trabajo y elimina únicamente su carpeta temporal al cerrar.
 
+## Conector remoto opcional
+
+La conexión remota se activa al solicitar un código. El servidor de SAOViVO recibe las solicitudes de los asistentes, los títulos, identificadores y metadatos necesarios para responder. Los pedidos en curso se procesan en memoria. El servidor conserva datos de registro y autorización para mantener la vinculación. La aplicación protege la credencial local con el almacén del sistema operativo.
+
+El conector remoto permite consultar los proyectos y las colas del equipo vinculado. Los MP4 que habilitás se identifican por nombre e identificador temporal. La clave de transmisión y los archivos de video quedan fuera del servidor MCP. Los asistentes reciben los resultados de sus consultas y aplican sus propias políticas de datos.
+
+Usá **Configuración → Conector MCP → Desvincular todos** para revocar todas las vinculaciones remotas de esa PC. Cerrar la app interrumpe el servicio y retira el acceso a los MP4 autorizados durante la sesión. La vinculación se conserva para la próxima apertura.
+
 ## Conexiones externas
 
 - Al usar fuentes de YouTube, SAOViVO se conecta a YouTube y servicios de entrega asociados para consultar metadata y preparar el contenido.

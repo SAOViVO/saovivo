@@ -1017,6 +1017,7 @@ elements.confirmStop.addEventListener('click', async () => {
 
 function openSettings() { elements.streamKeyInput.value = state.streamKey; elements.settingsModal.classList.remove('hidden'); setTimeout(() => elements.streamKeyInput.focus(), 50); }
 function closeSettings() {
+  byId('remotePanel').open = false;
   elements.settingsModal.classList.add('hidden');
   elements.streamKeyInput.type = 'password';
   elements.toggleKey.textContent = 'VER';

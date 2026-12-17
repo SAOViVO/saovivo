@@ -276,6 +276,9 @@ app.whenReady().then(async () => {
   ipcMain.handle('output-chat:enabled', () => outputChatPilot);
   ipcMain.handle('state:load', () => screenshotMode ? initialState : loadState());
   ipcMain.handle('app:version', () => app.getVersion());
+  if (app.isPackaged && !screenshotMode && !smokeMode) {
+    require('./remote-mcp').connector({app, ipcMain, safeStorage, dialog, window: () => mainWindow});
+  }
   const publishCatalog = require('./bridge-catalog').catalogWriter(engine);
   let stateWrites = Promise.resolve();
   ipcMain.handle('state:save', (_event, state) => {

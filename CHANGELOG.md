@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.15 · 17 de diciembre de 2026
+
+- Agrega un conector MCP remoto opcional mediante HTTPS con códigos de vinculación de un solo uso.
+- Permite autorizar archivos MP4 por sesión y revocar los accesos remotos desde Configuración.
+- Mantiene el chat, el conector local de Codex y el motor de reproducción de la 2.0.14.
+
 ## 2.0.14 · 17 de diciembre de 2026
 
 - Corrige el desfase progresivo entre imagen y sonido al repetir colas y mejora la continuidad entre clips.

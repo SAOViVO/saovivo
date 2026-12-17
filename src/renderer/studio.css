@@ -110,6 +110,15 @@ input[type=range]:hover { background: #c2c5ca; }
 .notice time { font-size: 12px; }
 .notice.error, .danger { color: var(--danger); }
 #arrival, .now-playing { color: var(--accent); background: #e6f6f5; }
+#remotePanel { padding: 12px 0; border-top: 1px solid var(--line); font-size: 13px; margin-top: 14px; }
+#remotePanel summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+#remotePanel[open] { line-height: 1.45; }
+#remotePanel .key-row input { min-width: 0; }
+#remotePanel button { border: 1px solid var(--line); padding: 6px 10px; margin: 3px 0; }
+#remotePanel p { margin: 9px 0; }
+#remotePanel input { flex: 1; font-size: 13px; }
+#remoteRevoke { color: var(--danger); }
+#remoteStatus { color: var(--accent); }
 #youtubeHold {
   padding: 14px 16px; margin: 0 0 10px; border-radius: 12px; border: 1px solid #f4dfb9;
   color: #624415; background: #fffaef; font-size: 13px; text-align: left;

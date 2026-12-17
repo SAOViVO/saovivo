@@ -2,7 +2,7 @@
 
 App de escritorio para convertir archivos MP4 locales, videos propios de YouTube o una cola combinada en una transmisión en vivo continua.
 
-**Versión vigente: SAOViVO 2.0.14 para Windows.**
+**Versión vigente: SAOViVO 2.0.15 para Windows.**
 
 ## Proyecto y mantenimiento
 
@@ -14,9 +14,9 @@ Contacto actual del proyecto: [saovivoapp@gmail.com](mailto:saovivoapp@gmail.com
 
 ## Descargar
 
-[Descargar SAOViVO 2.0.14 para Windows x64](https://github.com/SAOViVO/saovivo/releases/download/v2.0.14/SAOViVO-Setup-2.0.14.exe)
+[Descargar SAOViVO 2.0.15 para Windows x64](https://github.com/SAOViVO/saovivo/releases/download/v2.0.15/SAOViVO-Setup-2.0.15.exe)
 
-El instalador de esta versión está sin firma digital. Windows puede indicar «Editor desconocido». Compará el SHA-256 con el publicado en [las notas de la versión](https://github.com/SAOViVO/saovivo/releases/tag/v2.0.14).
+El instalador de esta versión está sin firma digital. Windows puede indicar «Editor desconocido». Compará el SHA-256 con el publicado en [las notas de la versión](https://github.com/SAOViVO/saovivo/releases/tag/v2.0.15).
 
 ## Identidad de marca
 
@@ -30,6 +30,10 @@ La identidad visual y verbal se rige por `docs/brand/IDENTIDAD_BASE.md`. La marc
 4. Para usar el chat opcional, tocá **Conectar con ChatGPT** debajo del cuadro de texto. La conexión también configura el puente local de Codex.
 5. Para emitir, prepará el evento en YouTube Studio. Guardá la clave de transmisión en Configuración. Solo cuando estés listo, pulsá **Iniciar vivo** y controlá la recepción en YouTube Studio.
 6. Al terminar, detené la señal en SAOViVO y comprobá que el evento haya terminado en YouTube Studio.
+
+## Conector remoto opcional
+
+Para vincular un asistente por HTTPS, abrí **Configuración → Conector MCP**. Seguí la [guía de vinculación](docs/CONECTOR-MCP.md). Cada instalación requiere un código propio.
 
 ## Requisitos y comportamiento
 
