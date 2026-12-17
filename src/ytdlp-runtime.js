@@ -99,6 +99,7 @@ class YtDlpRuntimeManager {
   constructor({
     basePath,
     binaryPath,
+    bundledBinaryPath = null,
     bundledManifestPath,
     remoteManifestUrl = DEFAULT_REMOTE_MANIFEST_URL,
     checkIntervalMs = DEFAULT_CHECK_INTERVAL_MS,
@@ -111,6 +112,7 @@ class YtDlpRuntimeManager {
   }) {
     this.basePath = basePath;
     this.binaryPath = binaryPath;
+    this.bundledBinaryPath = bundledBinaryPath;
     this.bundledManifestPath = bundledManifestPath;
     this.remoteManifestUrl = remoteManifestUrl;
     this.checkIntervalMs = checkIntervalMs;
@@ -190,7 +192,10 @@ class YtDlpRuntimeManager {
     let previous = null;
     let currentMoved = false;
     try {
-      await this.download(approved.url, tempPath);
+      const bundledMatches = this.bundledBinaryPath && await fileSha256(this.bundledBinaryPath)
+        .then(hash => hash === approved.sha256, () => false);
+      if (bundledMatches) await fsp.copyFile(this.bundledBinaryPath, tempPath, fs.constants.COPYFILE_EXCL);
+      else await this.download(approved.url, tempPath);
       const downloadedHash = await fileSha256(tempPath);
       if (downloadedHash !== approved.sha256) throw new Error('El SHA-256 de yt-dlp no coincide con la versión aprobada.');
       const candidate = await this.inspectBinary(tempPath);

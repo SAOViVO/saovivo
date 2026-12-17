@@ -11,21 +11,21 @@ SAOViVO 2.0 incorpora o utiliza los siguientes componentes principales. El detal
 
 El texto GPL aplicable se incluye en `LICENSE`. Las bibliotecas integradas por esa build conservan sus avisos y licencias upstream.
 
-## yt-dlp
+## Componentes para Windows x64
 
-- Descargado bajo demanda desde [`yt-dlp/yt-dlp`](https://github.com/yt-dlp/yt-dlp).
-- Licencia: The Unlicense.
-- No se incluye dentro del repositorio ni se descarga cuando la cola utiliza solamente archivos locales.
-- SAOViVO descarga únicamente el asset estable aprobado en `src/runtime/yt-dlp-approved.json`, verifica su SHA-256 y conserva una copia anterior para rollback.
+- [yt-dlp 2026.12.12](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12) se incluye en el instalador. Consultá [la licencia del proyecto](licenses/youtube-tools/YT-DLP-LICENSE.txt) y los [términos de los binarios empaquetados](https://github.com/yt-dlp/yt-dlp#licensing).
+- [Deno 2.9.9](https://github.com/denoland/deno/releases/tag/v2.9.9) usa la [licencia MIT](licenses/youtube-tools/DENO-LICENSE.md).
+- [Codex 0.144.6](https://github.com/openai/codex/releases/tag/rust-v0.144.6) incluye la [licencia Apache 2.0](licenses/codex/LICENSE) y su [aviso de atribución](licenses/codex/NOTICE).
+- Los hashes de los ejecutables están en `scripts/check-windows-runtime.js`.
 
 ## Electron
 
-- Electron 37.2.0: MIT.
+- Electron 37.10.3: MIT.
 - El paquete de Electron incluye Chromium, Node.js y sus avisos de terceros correspondientes.
 
 ## Herramientas de desarrollo
 
-- electron-builder 26.0.12: MIT.
+- electron-builder 26.15.3: MIT.
 - opentype.js 1.3.4: MIT.
 
 Las marcas YouTube, GitHub, Windows y las restantes marcas de terceros pertenecen a sus respectivos titulares. SAOViVO no está afiliado ni respaldado por YouTube o Google.

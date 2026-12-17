@@ -8,12 +8,40 @@ const { normalizeQueueItem } = require('./media-source');
 let mainWindow;
 let engine;
 let allowClose = false;
+const sessionWindows = new Map();
 const screenshotMode = process.env.SAOVIVO_SCREENSHOT === '1';
 const smokeMode = process.env.SAOVIVO_SMOKE === '1';
+const buildInfo = require('../package.json');
+const packagedChat = app.isPackaged && buildInfo.saovivoChat === true;
+const usePilotProfile = packagedChat || buildInfo.saovivoPilotProfile === true;
+const outputChatPilot = packagedChat || !app.isPackaged && process.env.SAOVIVO_OUTPUT_CHAT === '1';
+if (process.platform === 'win32' && app.isPackaged) {
+  app.setAppUserModelId(usePilotProfile ? 'com.saovivo.studio.piloto' : 'com.saovivo.desktop');
+}
 const testDataPath = process.env.SAOVIVO_TEST_DIR || path.join(__dirname, '..', '.test-user-data');
 
 if (screenshotMode || smokeMode) {
   app.setPath('userData', testDataPath);
+}
+
+// Keep the launch build's data intact. Import its saved playlist once.
+if (app.isPackaged && !screenshotMode && !smokeMode) {
+  const profile = app.commandLine.getSwitchValue('user-data-dir') || path.join(app.getPath('appData'), usePilotProfile ? 'SAOViVO Studio Piloto' : 'SAOViVO Studio');
+  fs.mkdirSync(profile, { recursive: true });
+  const legacy = path.join(app.getPath('appData'), 'SAOViVO', 'state.json');
+  const target = path.join(profile, 'state.json');
+  if (!app.commandLine.hasSwitch('user-data-dir') && !fs.existsSync(target) && fs.existsSync(legacy)) {
+    fs.copyFileSync(legacy, target, fs.constants.COPYFILE_EXCL);
+  }
+  app.setPath('userData', profile);
+  app.setPath('sessionData', profile);
+}
+
+if (outputChatPilot && app.commandLine.hasSwitch('user-data-dir')) {
+  const pilotProfile = path.resolve(app.commandLine.getSwitchValue('user-data-dir'));
+  fs.mkdirSync(pilotProfile, { recursive: true });
+  app.setPath('userData', pilotProfile);
+  app.setPath('sessionData', pilotProfile);
 }
 
 const statePath = () => path.join(app.getPath('userData'), 'state.json');
@@ -26,6 +54,7 @@ function loadState() {
       streamKey = safeStorage.decryptString(Buffer.from(parsed.streamKey, 'base64'));
     }
     return {
+      library: parsed.library,
       queue: Array.isArray(parsed.queue) ? parsed.queue.map(normalizeQueueItem) : [],
       loop: parsed.loop !== false,
       streamKey
@@ -35,13 +64,64 @@ function loadState() {
   }
 }
 
-function saveState(state) {
-  const toSave = { queue: (state.queue || []).map(normalizeQueueItem), loop: state.loop !== false };
+async function saveState(state) {
+  const toSave = { library: state.library, queue: (state.queue || []).map(normalizeQueueItem), loop: state.loop !== false };
   if (state.streamKey && safeStorage.isEncryptionAvailable()) {
     toSave.streamKey = safeStorage.encryptString(state.streamKey).toString('base64');
   }
-  fs.mkdirSync(path.dirname(statePath()), { recursive: true });
-  fs.writeFileSync(statePath(), JSON.stringify(toSave, null, 2));
+  const target = statePath();
+  const temporary = target + '.tmp';
+  await fsp.mkdir(path.dirname(target), { recursive: true });
+  await fsp.writeFile(temporary, JSON.stringify(toSave));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fsp.rename(temporary, target);
+      return;
+    } catch (error) {
+      if (attempt >= 4 || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 25 * (attempt + 1)));
+    }
+  }
+}
+
+function updateSessionWindows(library) {
+  for (const [id, window] of sessionWindows) {
+    const session = library?.sessions?.find(item => item.id === id);
+    if (!window.isDestroyed() && session) {
+      window.setTitle(session.title + ' — SAOViVO');
+      window.webContents.send('session:view', {
+        title: session.title,
+        project: session.stream,
+        loop: session.loop,
+        queue: session.queue.map(({ title, duration, isLive }) => ({ title, duration, isLive }))
+      });
+    }
+  }
+}
+
+async function openSessionWindow(id) {
+  const library = loadState().library;
+  if (!library?.sessions?.some(session => session.id === id)) throw new Error('La sesión no existe.');
+  const existing = sessionWindows.get(id);
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    return;
+  }
+  const window = new BrowserWindow({
+    parent: mainWindow, width: 720, height: 570, minWidth: 400, minHeight: 300,
+    icon: path.join(__dirname, 'renderer','assets','brand','SV-Studio.png'),
+    backgroundColor: '#f7f7f8', autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'session-view-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+  sessionWindows.set(id, window);
+  window.once('closed', () => sessionWindows.delete(id));
+  await window.loadFile(path.join(__dirname, 'renderer', 'session-view.html'));
+  updateSessionWindows(loadState().library);
 }
 
 function send(channel, payload) {
@@ -50,14 +130,15 @@ function send(channel, payload) {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 980,
-    height: 900,
+    width: 1320,
+    height: 820,
     minWidth: 760,
     minHeight: 620,
-    backgroundColor: '#111315',
+    icon: path.join(__dirname, 'renderer','assets','brand','SV-Studio.png'),
+    backgroundColor: '#f7f7f8',
     title: 'SAOViVO',
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#181818', symbolColor: '#cccccc', height: 30 },
+    titleBarOverlay: { color: '#f7f7f8', symbolColor: '#44464a', height: 38 },
     show: !screenshotMode,
     autoHideMenuBar: true,
     webPreferences: {
@@ -162,7 +243,8 @@ app.whenReady().then(async () => {
   } : loadState();
   engine = new StreamEngine({
     appDataPath: app.getPath('userData'),
-    operationalPath: screenshotMode || smokeMode ? path.join(testDataPath, 'SAOViVO Data') : path.join(app.getPath('documents'), 'SAOViVO Data'),
+    youtubeToolsPath: app.isPackaged ? path.join(process.resourcesPath, 'youtube-tools') : null,
+    operationalPath: screenshotMode || smokeMode ? path.join(testDataPath, 'SAOViVO Data') : path.join(app.getPath('userData'), 'SAOViVO Data'),
     ffmpegPath: require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked'),
     notify: (event) => send('engine:event', event)
   });
@@ -183,13 +265,32 @@ app.whenReady().then(async () => {
     return;
   }
 
-  ipcMain.handle('state:load', () => initialState);
+  ipcMain.handle('session:open', (event, id) => {
+    if (event.sender !== mainWindow?.webContents) throw new Error('Ventana no autorizada.');
+    return openSessionWindow(id);
+  });
+  // Packaged Studio builds include their own Codex runtime.
+  if (outputChatPilot) {
+    require('./output-chat').register({ app, ipcMain, shell, safeStorage, engine, owner: () => mainWindow });
+  }
+  ipcMain.handle('output-chat:enabled', () => outputChatPilot);
+  ipcMain.handle('state:load', () => screenshotMode ? initialState : loadState());
   ipcMain.handle('app:version', () => app.getVersion());
+  const publishCatalog = require('./bridge-catalog').catalogWriter(engine);
+  let stateWrites = Promise.resolve();
   ipcMain.handle('state:save', (_event, state) => {
-    saveState(state);
-    return { ok: true };
+    const write = stateWrites.then(async () => {
+      await saveState(state);
+      updateSessionWindows(state.library);
+      if (state.library) await publishCatalog(state.library);
+      return { ok: true };
+    });
+    stateWrites = write.catch(() => {});
+    return write;
   });
   ipcMain.handle('youtube:ingest', (_event, payload) => engine.ingestYouTube(payload?.url, { knownIds: payload?.knownIds || [] }));
+  require('./inbox').registerInbox(ipcMain, engine, publishCatalog);
+  require('./codex-connection').registerCodexConnection(ipcMain, app);
   ipcMain.handle('local:select', async (_event, { single = false } = {}) => {
     const selection = await dialog.showOpenDialog(mainWindow, {
       title: single ? 'Volver a seleccionar el video' : 'Agregar videos locales',
@@ -198,17 +299,29 @@ app.whenReady().then(async () => {
       filters: [{ name: 'Videos MP4', extensions: ['mp4'] }]
     });
     if (selection.canceled || !selection.filePaths.length) return [];
-    return engine.getLocalMetadata(selection.filePaths);
+    return engine.getLocalMetadata(selection.filePaths, { announce: !single });
   });
-  ipcMain.handle('queue:prepare', (_event, items) => screenshotMode
+  ipcMain.handle('queue:prepare', (_event, items, retryYouTube) => screenshotMode
     ? items.map((item) => ({ id: item.id, ready: true, file: 'demo.mp4' }))
-    : engine.prepare(items));
+    : engine.prepare(items, { retryYouTube }));
   ipcMain.handle('stream:start', (_event, payload) => engine.start(payload));
   ipcMain.handle('stream:stop', () => engine.stop());
-  ipcMain.handle('stream:status', () => engine.status());
+  ipcMain.handle('stream:status', () => ({ ...engine.status(), signalLive: engine.isStreaming && engine.liveConfirmed }));
   ipcMain.handle('stream:loop', (_event, enabled) => engine.updateLoop(enabled));
   ipcMain.handle('stream:navigate', (_event, direction) => engine.navigate(direction));
-  ipcMain.handle('stream:queue', (_event, queue, context) => engine.updateQueue(queue, context));
+  ipcMain.handle('stream:queue', (_event, queue, context) => {
+    if (context?.guardedReorder && Boolean(context.activeItemId) !== engine.isStreaming) return { ok: false };
+    if (context?.guardedReorder && engine.isStreaming) {
+      const active = engine.queue.findIndex(item => item.id === engine.activeItemId);
+      if (active < 0 || engine.activeItemId !== context.activeItemId ||
+          (!context.allowRemoval && engine.queue.length !== queue.length) ||
+          engine.queue.some((item, index) => item.id !== context.previousIds?.[index]) ||
+          engine.queue.slice(0, active + 1).some((item, index) => item.id !== queue[index]?.id)) {
+        return { ok: false };
+      }
+    }
+    return engine.updateQueue(queue, context);
+  });
   ipcMain.handle('data:open', async () => {
     await fsp.mkdir(engine.operationalPath, { recursive: true });
     return shell.openPath(engine.operationalPath);

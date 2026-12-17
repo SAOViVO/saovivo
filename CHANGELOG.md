@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.14 · 17 de diciembre de 2026
+
+- Corrige el desfase progresivo entre imagen y sonido al repetir colas y mejora la continuidad entre clips.
+- Agrupa streams por proyecto y permite duplicarlos, cambiar de sesión y revisar el orden de los videos.
+- Incluye el chat opcional con ChatGPT y el conector local de Codex para preparar borradores sin iniciar emisiones.
+- Mejora los mensajes de acceso a YouTube y avisa cuando se omiten videos repetidos.
+
 Todas las diferencias relevantes entre versiones de SAOViVO se registran aquí.
 
 ## 2.0.1 — 2026-08-23

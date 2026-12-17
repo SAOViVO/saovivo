@@ -135,6 +135,12 @@ test('YouTube failure classification separates permanent and retryable errors', 
   assert.deepEqual(engine.classifyYouTubeError('This video is private'), {
     code: 'VIDEO_PRIVATE', permanent: true, message: 'El video es privado.'
   });
+  for (const playlist of [false, true]) {
+    const result = engine.classifyYouTubeError("Sign in to confirm you’re not a bot. Use cookies for authentication.", { playlist });
+    assert.equal(result.code, 'YOUTUBE_VERIFICATION');
+    assert.equal(result.permanent, false);
+  }
+  assert.equal(engine.classifyYouTubeError('Sign in to confirm your age').code, 'YOUTUBE_ACCESS_RESTRICTED');
   assert.equal(engine.classifyYouTubeError('ERROR 429: connection timed out').code, 'YOUTUBE_NETWORK');
   assert.equal(engine.classifyYouTubeError('ERROR 429: connection timed out').permanent, false);
   assert.equal(engine.classifyYouTubeError('Extractor crashed unexpectedly').code, 'YOUTUBE_TECHNICAL');
@@ -234,4 +240,61 @@ test('run forwards complete stdout lines before the child process exits', async 
   const result = await running;
   assert.equal(result.exitCode, 0);
   assert.deepEqual(lines, ['first', 'second']);
+});
+
+test('playlist counts already queued videos separately from repeats and unavailable entries', async () => {
+  const events = [];
+  const engine = makeEngine((event) => events.push(event));
+  engine.ensureYouTubeRuntime = async () => {};
+  engine.run = async (_command, _args, { onLine }) => {
+    for (const id of ['existing-a', 'new', 'existing-b', 'new']) {
+      onLine(JSON.stringify({ id, title: id, duration: 5 }));
+    }
+    return { exitCode: 0 };
+  };
+  const result = await engine.ingestYouTube('https://www.youtube.com/playlist?list=PL-overlap', {
+    knownIds: ['existing-a', 'existing-b']
+  });
+  assert.equal(result.duplicates, 2);
+  assert.equal(result.repeated, 1);
+  assert.equal(result.omitted, 0);
+  assert.deepEqual(events.filter(event => event.type === 'youtube-item').map(event => event.item.id), ['new']);
+});
+
+test('Windows verification prompt pauses a batch after one request and preserves prepared and local clips', async t => {
+  const events = [];
+  const engine = makeEngine(e => events.push(e));
+  await engine.initialize();
+  t.after(() => fs.rm(path.dirname(engine.operationalPath), {recursive:true,force:true}));
+  const raw = 'ERROR: [youtube] 0q-ZUDFx5Tw: Sign in to confirm you\uFFFDre not a bot. Use cookies for the authentication.';
+  for (const apostrophe of ['\uFFFD', "'", '’', 'â€™']) {
+    assert.equal(engine.classifyYouTubeError(raw.replace('\uFFFD', apostrophe)).code, 'YOUTUBE_VERIFICATION');
+  }
+  const videos = ['0q-ZUDFx5Tw','XMpYu2jlGfo','hvJPXFeWmwA','6B3OayLO-XA','9ir1jZRTZWo'].map(id => ({
+    id, title: id, sourceType: 'youtube', url: 'https://www.youtube.com/watch?v=' + id
+  }));
+  const cached = { id:'cached', title:'cached', sourceType:'youtube' };
+  await fs.writeFile(engine.normalizedPath(cached), 'prepared');
+  const local = { id:'local', title:'local', sourceType:'local', localPath:'sample.mp4' };
+  engine.ensureYouTubeRuntime = async () => {};
+  engine.prepareLocalVideo = async () => 'local.mp4';
+  const requests = [];
+  let blocked = true;
+  engine.run = async (_, args) => {
+    requests.push(args.at(-1));
+    if (blocked) throw Object.assign(Error('challenge'),{ details: raw + ' HTTP Error 403' });
+    await fs.writeFile(args[args.indexOf('-o')+1].replace('%(ext)s','mp4'),'raw');
+  };
+  engine.inspectMedia = async () => ({videoH264:true,audioAac:true,width:1280,height:720,frameRate:30});
+  const results = await engine.prepare([...videos,local,cached]);
+  assert.equal(requests.length,1);
+  assert.equal(events.filter(e => e.paused).length,4);
+  assert(results.slice(0,5).every(r => r.errorCode === 'YOUTUBE_VERIFICATION' && r.retryable));
+  assert(results.slice(5).every(r=>r.ready));
+  await engine.prepare(videos, {retryYouTube:true});
+  assert.equal(requests.length,2);
+  blocked=false;
+  const retry = await engine.prepare(videos, {retryYouTube:true});
+  assert.deepEqual(requests.slice(2), videos.map(v => v.url));
+  assert(retry.every(r=>r.ready));
 });

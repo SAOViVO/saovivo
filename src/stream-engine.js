@@ -6,11 +6,12 @@ const { powerSaveBlocker } = require('electron');
 const { sourceTypeOf, isSupportedLocalPath, localItemId } = require('./media-source');
 const { YtDlpRuntimeManager } = require('./ytdlp-runtime');
 
+const VERIFICATION_MESSAGE = 'YouTube pidió verificar la conexión. Las descargas están en pausa. Reintentá más tarde o usá un MP4 propio.';
 const RTMP_URL = 'rtmps://a.rtmps.youtube.com:443/live2';
 const PRIVATE_ACCOUNT_PLAYLIST_MESSAGE = 'Esta playlist es privada de tu cuenta de YouTube. SAOViVO no accede a tu cuenta. Creá una playlist pública o no listada y pegá ese enlace.';
 
 class StreamEngine {
-  constructor({ appDataPath, operationalPath, ffmpegPath, notify, powerManager = powerSaveBlocker, streamTarget = null }) {
+  constructor({ appDataPath, operationalPath, ffmpegPath, notify, powerManager = powerSaveBlocker, streamTarget = null, youtubeToolsPath = null }) {
     this.basePath = path.join(appDataPath, 'runtime');
     this.legacyMediaPath = path.join(this.basePath, 'media');
     this.operationalPath = operationalPath;
@@ -18,6 +19,7 @@ class StreamEngine {
     this.mediaPath = path.join(this.tempPath, 'media');
     this.logsPath = path.join(operationalPath, 'logs');
     this.ytDlpPath = path.join(this.basePath, 'yt-dlp.exe');
+    this.youtubeDeno = youtubeToolsPath ? path.join(youtubeToolsPath, 'deno.exe') : null;
     this.ffmpegPath = ffmpegPath;
     this.notify = notify;
     this.powerManager = powerManager;
@@ -59,6 +61,7 @@ class StreamEngine {
     this.finishedGeneration = null;
     this.ffmpegHandled = false;
     this.preparationChain = Promise.resolve();
+    this.youtubeVerificationPending = false;
     this.preparationById = new Map();
     this.liveConfirmed = false;
     this.lastTotalElapsed = 0;
@@ -75,6 +78,7 @@ class StreamEngine {
     this.ytDlpRuntime = new YtDlpRuntimeManager({
       basePath: this.basePath,
       binaryPath: this.ytDlpPath,
+      bundledBinaryPath: youtubeToolsPath ? path.join(youtubeToolsPath, 'yt-dlp.exe') : null,
       bundledManifestPath: path.join(__dirname, 'runtime', 'yt-dlp-approved.json'),
       runCommand: (...args) => this.run(...args),
       logger: (scope, detail) => this.logTechnical(scope, detail),
@@ -337,11 +341,19 @@ class StreamEngine {
 
   classifyYouTubeError(detail, { playlist = false } = {}) {
     const text = String(detail || '');
-    if (playlist && /private|sign in|login|members-only/i.test(text)) {
+    // Windows can replace the apostrophe with U+FFFD. Match the stable words
+    // before the generic "sign in" branch, regardless of that encoding.
+    if (/\bconfirm\b[^\r\n]{0,48}\bnot a bot\b|unusual traffic|captcha/i.test(text)) {
+      return { code: 'YOUTUBE_VERIFICATION', permanent: false, message: 'YouTube pidió verificar la conexión. El video puede ser público. Reintentá más tarde.' };
+    }
+    if (playlist && /private playlist|playlist (?:is|is marked as) private/i.test(text)) {
       return { code: 'PLAYLIST_PRIVATE', permanent: true, message: PRIVATE_ACCOUNT_PLAYLIST_MESSAGE };
     }
-    if (/private|sign in|login|members-only/i.test(text)) {
+    if (/\bprivate video\b|video (?:is|is marked as) private/i.test(text)) {
       return { code: 'VIDEO_PRIVATE', permanent: true, message: 'El video es privado.' };
+    }
+    if (/sign in|login|log in|members.only|age.restrict/i.test(text)) {
+      return { code: 'YOUTUBE_ACCESS_RESTRICTED', permanent: false, message: 'YouTube pidió iniciar sesión o restringió el acceso a este contenido.' };
     }
     if (/deleted|removed|unavailable|copyright|blocked|not available/i.test(text)) {
       return { code: 'VIDEO_UNAVAILABLE', permanent: true, message: 'El video fue eliminado o no está disponible.' };
@@ -406,7 +418,8 @@ class StreamEngine {
     const videoId = parsed.searchParams.get('v') || (parsed.hostname.replace(/^www\./, '').toLowerCase() === 'youtu.be' ? parsed.pathname.split('/').filter(Boolean)[0] : '');
     const privateAccountPlaylist = /^(LL|WL)$/i.test(playlistId);
     const known = new Set((knownIds || []).map(String));
-    const summary = { added: 0, omitted: 0, pending: 0, playlist: Boolean(playlistId) };
+    const seen = new Set();
+    const summary = { added: 0, omitted: 0, pending: 0, duplicates: 0, repeated: 0, playlist: Boolean(playlistId) };
     const safeSource = this.sanitizeYouTubeUrl(url);
 
     if (playlistId) this.logTechnical('YOUTUBE PLAYLIST INICIO', JSON.stringify({ source: safeSource, playlistId }));
@@ -432,6 +445,7 @@ class StreamEngine {
           this.emit('youtube-item', 'Video actual agregado y preparándose. No pudimos acceder al resto de “Vídeos que me gustan” porque es una playlist privada.', { item, position: 1, total: 1, source: 'youtube', errorCode: 'PLAYLIST_PRIVATE' });
           summary.added = 1;
         } else {
+          summary.duplicates = 1;
           this.emit('warning', 'El video actual ya estaba en la cola. No pudimos acceder al resto de “Vídeos que me gustan” porque es una playlist privada.', { source: 'youtube', errorCode: 'PLAYLIST_PRIVATE' });
         }
       } catch (error) {
@@ -454,6 +468,8 @@ class StreamEngine {
         if (!known.has(item.id)) {
           this.emit('youtube-item', 'Video 1 agregado. Preparándolo para el vivo…', { item, position: 1, total: 1, source: 'youtube' });
           summary.added = 1;
+        } else {
+          summary.duplicates = 1;
         }
       } catch (error) {
         const classified = this.classifyYouTubeError(error.details || error.message);
@@ -490,8 +506,16 @@ class StreamEngine {
             return;
           }
           const item = this.youtubeItem(entry, url);
-          if (!item || known.has(item.id)) return;
-          known.add(item.id);
+          if (!item) return;
+          if (seen.has(item.id)) {
+            summary.repeated += 1;
+            return;
+          }
+          seen.add(item.id);
+          if (known.has(item.id)) {
+            summary.duplicates += 1;
+            return;
+          }
           summary.added += 1;
           this.emit('youtube-item', `Video ${position} agregado. Preparándolo para el vivo…`, { item, position, total: reportedTotal || null, source: 'youtube' });
         }
@@ -506,7 +530,7 @@ class StreamEngine {
       }, null, 2));
       this.emit(classified.permanent ? 'error' : 'warning', classified.message, { errorCode: classified.code, retryable: !classified.permanent, source: 'youtube' });
     }
-    this.emit(summary.pending ? 'warning' : 'success', `Playlist lista: ${summary.added} agregados · ${summary.omitted} omitidos${summary.pending ? ` · ${summary.pending} pendiente para reintentar` : ''}.`, { source: 'youtube', summary });
+    this.emit(summary.pending ? 'warning' : 'success', `Playlist lista: ${summary.added} agregados · ${summary.omitted} omitidos${summary.repeated ? " · " + summary.repeated + " repetidos dentro de la playlist" : ""}${summary.pending ? ` · ${summary.pending} pendiente para reintentar` : ''}.`, { source: 'youtube', summary });
     this.logTechnical('YOUTUBE PLAYLIST FIN', JSON.stringify({
       source: safeSource,
       exitCode: toolResult?.exitCode ?? (summary.pending ? 'retryable-error' : null),
@@ -546,7 +570,7 @@ class StreamEngine {
     return resolved;
   }
 
-  async getLocalMetadata(filePaths) {
+  async getLocalMetadata(filePaths, { announce = true } = {}) {
     await this.ensureCoreRuntime();
     const items = [];
     for (const candidate of filePaths || []) {
@@ -566,7 +590,7 @@ class StreamEngine {
     }
     if (items.length) {
       this.logTechnical('ARCHIVOS LOCALES LEÍDOS', JSON.stringify(items.map(({ id, title, duration, localPath }) => ({ id, title, duration, localPath })), null, 2));
-      this.emit('success', items.length === 1
+      if (announce) this.emit('success', items.length === 1
         ? 'Archivo local agregado a la cola.'
         : `${items.length} archivos locales agregados en el orden mostrado por Windows.`);
     }
@@ -575,7 +599,14 @@ class StreamEngine {
 
   run(command, args, { timeout = 0, onLine, timeoutMessage = 'El procesamiento del video tardó demasiado. Probá otra vez.' } = {}) {
     return new Promise((resolve, reject) => {
+      if (command === this.ytDlpPath) {
+        const runtimeArgs = this.youtubeDeno && fs.existsSync(this.youtubeDeno)
+          ? ['--js-runtimes', 'deno:' + this.youtubeDeno] : [];
+        args = ['--ignore-config', '--encoding', 'utf-8', ...runtimeArgs, ...args];
+      }
       const child = spawn(command, args, { windowsHide: true });
+      child.stdout.setEncoding('utf8');
+      child.stderr.setEncoding('utf8');
       this.workers.add(child);
       let stdout = '';
       let stderr = '';
@@ -681,7 +712,8 @@ class StreamEngine {
     return { ok: true };
   }
 
-  prepare(items) {
+  prepare(items, { retryYouTube = false } = {}) {
+    if (retryYouTube === true) this.youtubeVerificationPending = false;
     return Promise.all(items.map((item, index) => this.enqueuePreparation(item, index, items.length)));
   }
 
@@ -708,6 +740,13 @@ class StreamEngine {
     if (this.shuttingDown) return { id: item.id, ready: false, error: 'Cierre en curso.', errorCode: 'SHUTDOWN' };
     await this.ensureCoreRuntime();
     const sourceType = sourceTypeOf(item);
+    // A challenge affects the connection. Keep local and already prepared
+    // media available, without retrying every other video in the same batch.
+    if (sourceType === 'youtube' && !item.isLive && this.youtubeVerificationPending) {
+      const errorCode = 'YOUTUBE_VERIFICATION';
+      this.emit('prepare', VERIFICATION_MESSAGE, { status: 'error', itemId: item.id, errorCode, retryable: true, paused: true });
+      return { id: item.id, ready: false, error: VERIFICATION_MESSAGE, errorCode, retryable: true };
+    }
     this.logTechnical('PREPARACIÓN INICIADA', `${index + 1}/${total} [${sourceType}] ${item.id} ${item.title}`);
     if (item.isLive) {
       this.logTechnical('YOUTUBE LIVE LISTO', `${item.id} ${item.title}. La fuente se resolverá al llegar su turno.`);
@@ -725,7 +764,7 @@ class StreamEngine {
       this.logTechnical(`Preparación fallida: ${item.id} ${item.title}`, error.details || error.stack || error.message);
       const message = error.userMessage || `No se pudo preparar “${item.title}”. Usá Reintentar en la cola; si vuelve a fallar, quitá ese video.`;
       this.emit('prepare', message, { status: 'error', itemId: item.id, errorCode: error.code || 'PREPARE_FAILED', permanent: Boolean(error.permanent), retryable: !error.permanent });
-      return { id: item.id, ready: false, error: message, errorCode: error.code || 'PREPARE_FAILED', permanent: Boolean(error.permanent) };
+      return { id: item.id, ready: false, error: message, errorCode: error.code || 'PREPARE_FAILED', permanent: Boolean(error.permanent), retryable: !error.permanent };
     }
   }
 
@@ -751,7 +790,8 @@ class StreamEngine {
       return await this.run(this.ytDlpPath, args, options);
     } catch (firstError) {
       const detail = firstError.details || firstError.message;
-      if (!this.isRuntimeCompatibilityFailure(detail)) throw firstError;
+      if (this.classifyYouTubeError(detail).code === 'YOUTUBE_VERIFICATION' ||
+          !this.isRuntimeCompatibilityFailure(detail)) throw firstError;
       this.logTechnical('YOUTUBE DESCARGA — RECUPERACIÓN DE RUNTIME', JSON.stringify({
         itemId: item.id,
         reason: 'runtime_compatibility',
@@ -811,7 +851,8 @@ class StreamEngine {
       error.details = error.details || error.message;
       const classified = this.classifyYouTubeError(error.details);
       error.code = classified.code;
-      error.userMessage = classified.message;
+      if (classified.code === 'YOUTUBE_VERIFICATION') this.youtubeVerificationPending = true;
+      error.userMessage = this.youtubeVerificationPending ? VERIFICATION_MESSAGE : classified.message;
       error.permanent = classified.permanent;
       throw error;
     }
@@ -941,10 +982,14 @@ class StreamEngine {
   launchFfmpeg(generation = this.sessionGeneration) {
     if (this.stopping || !this.isStreaming || generation !== this.sessionGeneration) return false;
     const args = [
-      '-hide_banner', '-loglevel', 'error', '-fflags', '+genpts+igndts+discardcorrupt',
-      '-f', 'mpegts', '-i', 'pipe:0', '-map', '0:v:0', '-map', '0:a:0',
-      '-vf', 'setpts=N/(30*TB),fps=30,format=yuv420p',
-      '-af', 'asetpts=N/SR/TB,aresample=async=1:first_pts=0',
+      '-hide_banner', '-loglevel', 'error', '-fflags', '+genpts+discardcorrupt',
+      // Preserve DTS for H.264 B-frames. FFmpeg needs the decode clock to
+      // correct each MPEG-TS reset before fps and aresample align both tracks.
+      '-dts_delta_threshold', '0.2', '-f', 'mpegts', '-i', 'pipe:0',
+      '-map', '0:v:0', '-map', '0:a:0',
+      '-vf', 'fps=30:start_time=0,format=yuv420p',
+      // Correct gaps at joins without stretching audio or padding back to zero.
+      '-af', 'aresample=async=1:min_hard_comp=0.01,asetpts=N/SR/TB',
       '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency',
       '-b:v', '4000k', '-minrate', '4000k', '-maxrate', '4000k', '-bufsize', '8000k', '-x264-params', 'nal-hrd=cbr:force-cfr=1',
       '-g', '60', '-keyint_min', '60', '-sc_threshold', '0',
@@ -1013,7 +1058,7 @@ class StreamEngine {
       const active = this.queue[this.activeIndex];
       const remaining = active && !active.isLive ? Number(active.duration) - elapsed : Infinity;
       if (remaining <= 12) this.preResolveNextPlayback(generation).catch(() => {});
-      if (remaining <= .4) this.prearmNextPlayback(generation).catch(() => {});
+      if (remaining <= .1) this.prearmNextPlayback(generation).catch(() => {});
     }, 100);
   }
 
@@ -1109,7 +1154,7 @@ class StreamEngine {
     if (generation !== this.sessionGeneration || this.stopping) return null;
 
     const args = ['-hide_banner', '-loglevel', 'warning'];
-    if (!item.isLive || !/^https?:\/\//i.test(String(source))) args.push('-re');
+    if (!item.isLive || !/^https?:\/\//i.test(String(source))) args.push('-re', '-readrate_initial_burst', '0.01');
     else {
       args.push('-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5');
     }

@@ -31,3 +31,7 @@ docs/handoffs/
 docs/product/
 docs/web-content/
 docs/SIGNPATH_POST_GITHUB.md
+
+# Copias locales para empaquetar Windows
+build/codex/
+build/youtube-tools/

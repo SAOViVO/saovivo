@@ -1,6 +1,6 @@
 # Privacidad de SAOViVO
 
-Última actualización: 4 de agosto de 2026.
+Última actualización: 17 de diciembre de 2026.
 
 ## Resumen
 
@@ -16,7 +16,11 @@ SAOViVO funciona localmente, no exige una cuenta propia y no incorpora telemetr�
 ## Conexiones externas
 
 - Al usar fuentes de YouTube, SAOViVO se conecta a YouTube y servicios de entrega asociados para consultar metadata y preparar el contenido.
-- `yt-dlp` se descarga bajo demanda desde el repositorio oficial de `yt-dlp` en GitHub. Una cola exclusivamente local no lo descarga ni lo ejecuta.
+- El paquete incluye yt-dlp y Deno. La aplicación puede consultar actualizaciones de yt-dlp en GitHub.
+- El chat opcional comparte con OpenAI tu consulta, la conversación y datos de la cola al usarlo. Podés desconectar tu cuenta desde el chat.
+- Al conectar Codex, SAOViVO registra el servidor local en config.toml y agrega instrucciones de uso en AGENTS.md o AGENTS.override.md del perfil de Codex. El asistente puede consultar títulos, duraciones y estado, además de proponer cambios y entregar contenido. Podés deshabilitar el servidor en Codex. Cerrar la sesión de ChatGPT en SAOViVO conserva ese registro.
+- Las entregas de MP4 pueden permanecer en la bandeja local para revisión.
+
 - Al comenzar una transmisión, FFmpeg se conecta al endpoint RTMPS de YouTube usando la stream key configurada por el usuario.
 - GitHub, YouTube y sus servicios asociados aplican sus propias políticas de privacidad.
 

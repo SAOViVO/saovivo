@@ -6,35 +6,124 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https:; style-src 'self'; script-src 'self'; connect-src 'none';">
   <title>SAOViVO</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="studio.css">
 </head>
 <body>
-  <div class="window-titlebar"><span>SAOViVO</span></div>
+  <div class="window-titlebar">
+    <button id="leftToggle" title="Alternar navegación" aria-label="Alternar navegación"></button>
+    <button id="back" title="Atrás" disabled></button>
+    <button id="forward" title="Adelante" disabled></button>
+    <button id="fileMenu">Archivo</button>
+    <button id="editMenu">Editar</button>
+    <button id="viewMenu">Ver</button>
+    <button id="helpMenu">Ayuda</button>
+  </div>
+  <dialog id="fileOptions" class="menu">
+    <button data-command="newStream">Nuevo proyecto</button>
+    <button data-command="newSession">Nuevo stream</button>
+    <button data-command="loadContent">Cargar contenido</button>
+    <button data-command="settingsButton">Configuración</button>
+  </dialog>
+  <dialog id="editOptions" class="menu">
+    <button data-command="modifyButton">Editar cola</button>
+    <button data-command="pin">Fijar proyecto</button>
+  </dialog>
+  <dialog id="viewOptions" class="menu">
+    <button data-command="leftToggle">Navegación</button>
+    <button data-command="rightToggle">Inspector</button>
+    <button data-command="outputToggle">Chat</button>
+  </dialog>
+  <dialog id="helpOptions" class="menu">
+    <button data-command="guide">Cómo preparar un vivo</button>
+    <button data-command="openDataFolder">Abrir carpeta de diagnóstico</button>
+  </dialog>
+  <dialog id="guide">
+    <h2>Prepará un vivo</h2>
+    <p>Creá un stream y elegí Cargar para agregar videos de YouTube o archivos MP4.</p>
+    <p>Revisá las entregas de Codex en la actividad. Elegí una sesión si hace falta y aprobá cada video que quieras incluir.</p>
+    <p>Guardá la clave de YouTube en Configuración. Cuando la cola esté lista, elegí Iniciar vivo y verificá la señal en YouTube Studio.</p>
+    <form method="dialog"><button>Entendido</button></form>
+  </dialog>
   <main class="app-shell">
-    <aside class="activity-bar" aria-label="Navegación">
-      <button id="queueNav" class="activity-button active" title="Cola" aria-label="Cola">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-      </button>
+    <nav id="library">
+      <header><b class="studio-brand"><img src="assets/brand/SAOViVO_Leyenda_Studio.svg" alt="SAOViVO"></b><button id="search" title="Buscar streams"></button></header>
+      <input type="search" id="filter" aria-label="Buscar streams" placeholder="Buscar streams" hidden>
+      <button id="newStream">Nuevo proyecto</button>
+      <div id="tree"></div>
+      <div class="activity-bar" aria-label="Navegación">
+
       <button id="settingsButton" class="activity-button" title="Configuración" aria-label="Configuración">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08A1.7 1.7 0 0 0 9 19.37a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.63 15 1.7 1.7 0 0 0 3.08 14H3v-4h.08A1.7 1.7 0 0 0 4.63 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.63 1.7 1.7 0 0 0 10 3.08V3h4v.08A1.7 1.7 0 0 0 15 4.63a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.37 9 1.7 1.7 0 0 0 20.92 10H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z"/></svg>
+        Configuración
       </button>
-    </aside>
+    </div><input type="range" id="leftSize" aria-label="Ancho de navegación" min="180" max="350"></nav>
 
     <section class="stack-column">
-      <form id="addForm" class="add-form">
-        <label for="urlInput">AGREGAR CONTENIDO</label>
-        <div class="input-row">
-          <input id="urlInput" type="url" autocomplete="off" placeholder="Pegá un link de YouTube…" required>
-          <button id="addButton" type="submit" class="icon-submit" title="Agregar link de YouTube" aria-label="Agregar link de YouTube a la cola">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          </button>
-          <button id="addLocalButton" type="button" class="local-submit" title="Agregar archivos MP4" aria-label="Agregar archivos MP4 desde esta computadora">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h7l2 2h9v10H3v-12Z"/></svg>
-            <span>ARCHIVOS</span>
-          </button>
+      <header class="session-bar">
+        <strong id="sessionTitle"></strong>
+        <button id="sessionMenu" title="Opciones de sesión"></button>
+        <button id="rightToggle" title="Alternar inspector"></button>
+        <button id="loadContent" class="content-action">Cargar</button>
+      </header>
+      <dialog id="actions"><button id="newSession">Nuevo stream</button><button id="pin">Fijar proyecto</button></dialog>
+      <dialog id="naming"><form method="dialog"><label id="nameLabel" for="name"></label><input id="name" maxlength="90" required><button value="ok">Crear</button><button formnovalidate value="cancel">Cancelar</button></form></dialog>
+      <dialog id="sessionContext" class="menu" aria-label="Acciones de sesión">
+        <button id="duplicateSession">Duplicar stream</button>
+        <button id="renameSession">Renombrar stream</button>
+        <button id="moveSession">Mover a proyecto…</button>
+        <button id="openSessionWindow">Abrir en una ventana nueva</button>
+      </dialog>
+      <dialog id="moveProject" aria-labelledby="moveProjectTitle">
+        <form method="dialog">
+          <h2 id="moveProjectTitle">Mover stream a un proyecto</h2>
+          <label for="projectDestination">Proyecto de destino</label>
+          <select id="projectDestination"></select>
+          <label id="newProjectLabel" for="newProjectName">Nombre del nuevo proyecto</label>
+          <input id="newProjectName" maxlength="90" required>
+          <div class="confirmation-actions">
+            <button value="ok" class="save-button">Mover</button>
+            <button value="cancel" formnovalidate>Cancelar</button>
+          </div>
+        </form>
+      </dialog>
+      <div id="history" hidden></div>
+      <dialog id="contentDialog" aria-label="Cargar contenido a la cola">
+        <button id="youtubeChoice" class="content-action">Agregar enlace de YouTube</button>
+        <form id="addForm" hidden>
+          <label for="urlInput">ENLACE DE YOUTUBE</label>
+          <div class="input-row">
+            <input id="urlInput" type="url" autocomplete="off" placeholder="Pegá un link de YouTube…" required>
+            <button id="addButton" type="submit" class="icon-submit" title="Agregar link de YouTube" aria-label="Agregar link de YouTube a la cola">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+          </div>
+        </form>
+        <button id="addLocalButton" class="content-action">Agregar video local</button>
+        <button id="receive" class="content-action">Recibir desde Codex</button>
+        <div id="receiveHelp" hidden>
+          <button id="connectCodex" class="content-action">Conectar con Codex</button>
+          <p id="codexStatus" role="status">Conectá Codex una vez para recibir videos en esta cola.</p>
         </div>
-      </form>
+        <button id="closeContent" class="text-button">Cerrar</button>
+      </dialog>
 
-      <div id="queueList" class="queue-list" aria-live="polite"></div>
+      <div id="queueList" class="queue-list" aria-live="polite">
+        <section id="youtubeHold" aria-labelledby="youtubeHoldTitle" hidden>
+          <div role="status">
+            <strong id="youtubeHoldTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6m4-6v6"/></svg>YouTube pausó las descargas</strong>
+            <p class="compact-recovery">YouTube pide una verificación. Tu lista está guardada. Reintentá en unos minutos o usá tus MP4.</p>
+            <p>YouTube necesita verificar que esta conexión pertenece a una persona. Tu lista está guardada.</p>
+            <p>Esperá unos minutos y volvé a intentarlo. Si necesitás transmitir ahora, podés usar los videos originales en formato MP4.</p>
+          </div>
+          <div class="recovery-actions">
+            <button type="button" id="retryYouTube" class="save-button">Reintentar descargas</button>
+            <button type="button" id="useLocalFiles">Usar archivos locales</button>
+            <span id="recoveryLive" hidden>Podés reemplazar archivos cuando termine el vivo.</span>
+          </div>
+        </section>
+        <div id="playableRows"></div>
+        <div id="reviewRows"></div>
+      </div>
 
       <div id="emptyState" class="empty-state">
         <div class="empty-icon">
@@ -47,33 +136,40 @@
       <footer class="stream-controls" aria-label="Controles y resumen de la cola">
         <button id="modifyButton" class="footer-command modify-command">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.7 6.3 3 3M4 20l3.5-.7L19 7.8a2.1 2.1 0 0 0-3-3L4.7 16.5 4 20Z"/></svg>
-          <span>MODIFY STACK</span>
+          <span>Editar</span>
         </button>
         <div class="transport-controls" aria-label="Controles de reproducción">
           <button id="previousButton" class="transport-button" title="Video anterior" aria-label="Reproducir el video anterior">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6 9 12l9 6V6Z"/></svg>
           </button>
           <button id="streamButton" class="stream-button">
-            <i></i><span>START STREAM</span>
+            <i></i><span>Iniciar vivo</span>
           </button>
           <button id="nextButton" class="transport-button" title="Siguiente video" aria-label="Reproducir el siguiente video">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l9 6-9 6V6Z"/></svg>
           </button>
           <button id="loopButton" class="loop-button active" aria-pressed="true">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>
-            <span>LOOP ON</span>
+            <span>Bucle sí</span>
           </button>
+        </div>
+        <div class="live-summary">
+          <button id="returnLive" hidden></button>
+      <div id="nowPlaying" class="now-playing hidden">
+        <strong id="nowPlayingTitle"></strong>
+        <div class="progress-track"><div id="videoProgress"></div></div>
+        <span id="videoTime">00:00 / 00:00</span>
+      </div>
         </div>
         <div class="stream-summary">
           <small id="queueFooterCount">0 VIDEOS</small>
           <span id="queueDuration">0 MIN</span>
         </div>
       </footer>
-    </section>
-
-    <aside class="notifications-column">
+    <div id="outputDivider" role="separator" aria-label="Altura de la conversación" aria-orientation="horizontal" aria-controls="notificationList" tabindex="0"></div>
+      <aside class="notifications-column">
       <header class="notifications-header">
-        <span>OUTPUT</span>
+        <button id="outputToggle" aria-expanded="true">Chat</button>
         <button id="clearNotifications" title="Limpiar" aria-label="Limpiar notificaciones">×</button>
       </header>
       <section id="operationalAlert" class="operational-alert hidden" role="status" aria-live="assertive">
@@ -86,24 +182,22 @@
         </div>
         <button id="dismissOperationalAlert" type="button" title="Ocultar aviso" aria-label="Ocultar aviso">×</button>
       </section>
-      <div id="nowPlaying" class="now-playing hidden">
-        <div class="live-label"><i></i> SALIDA RTMPS ACTIVA</div>
-        <div class="now-playing-thumb">
-          <img id="nowPlayingImage" alt="">
-          <div id="nowPlayingPlaceholder" class="now-playing-placeholder media-hidden" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M3 6.5h7l2 2h9v10H3v-12Z"/><path d="m10 11 5 3-5 3v-6Z"/></svg>
-            <span>ARCHIVO LOCAL</span>
-          </div>
-        </div>
-        <strong id="nowPlayingTitle"></strong>
-        <div class="progress-track"><div id="videoProgress"></div></div>
-        <span id="videoTime">00:00 / 00:00</span>
+      <div id="draftNotice" role="status" hidden></div>
+      <div id="arrival" role="status" hidden>
+        <span></span><button class="text-button">Ver video</button>
       </div>
       <div id="notificationList" class="notification-list"></div>
       <div id="notificationsEmpty" class="notifications-empty">
         <span>Todo tranquilo por acá.</span>
         <small>Te avisaremos cuando ocurra algo.</small>
       </div>
+    </aside>
+    </section>
+    <aside id="inspector">
+      <header><strong>Inspector</strong><button id="closeInspector" title="Cerrar inspector">×</button></header>
+      <div id="reviewPreview"></div>
+      <div id="details"></div>
+      <input type="range" id="rightSize" aria-label="Ancho de inspector" min="235" max="460">
     </aside>
   </main>
 
@@ -132,8 +226,8 @@
       </section>
       <section class="brand-version-strip" aria-label="SAOViVO y versión del software">
         <div class="brand-signature" aria-label="SAOViVO">
-          <img src="assets/brand/SAOViVO_Logo_Turquesa.svg" alt="">
-          <img src="assets/brand/SAOViVO_Leyenda_Turquesa_Outlined.svg" alt="SAOViVO">
+          <img src="assets/brand/SV-Studio.svg" alt="">
+          <img src="assets/brand/SAOViVO_Leyenda_Studio.svg" alt="SAOViVO">
         </div>
         <div id="appVersion" class="brand-version">VERSIÓN —</div>
       </section>
@@ -164,9 +258,38 @@
     </div>
   </div>
 
+  <dialog id="localRecovery" class="modal-card" aria-labelledby="recoveryTitle" aria-describedby="recoveryHelp">
+    <h2 id="recoveryTitle">Usar archivos locales</h2>
+    <p id="recoveryHelp" class="modal-copy">Elegí un MP4 para cada video que quieras reemplazar. Cada uno conserva su lugar en la cola. Los demás quedan en pausa.</p>
+    <div id="recoveryRows"></div>
+    <p id="recoveryError" role="alert"></p>
+    <div class="confirmation-actions">
+      <button id="cancelRecovery" type="button">Cancelar</button>
+      <button id="applyRecovery" class="save-button" type="button" disabled>Reemplazar</button>
+    </div>
+  </dialog>
+  <dialog id="startDraftConfirm" class="modal-card confirmation-card" aria-labelledby="draftQuestion">
+    <h2 id="draftQuestion">¿Iniciar este vivo en YouTube?</h2>
+    <p id="draftDescription" class="modal-copy"></p>
+    <form method="dialog" class="confirmation-actions">
+      <button value="cancel" autofocus>Volver a la cola</button>
+      <button value="start" class="save-button">Sí, iniciar vivo</button>
+    </form>
+  </dialog>
+  <dialog id="removeAllConfirm" class="modal-card confirmation-card" aria-labelledby="removeAllTitle" aria-describedby="removeAllMessage">
+    <h2 id="removeAllTitle">¿Estás seguro de que querés borrar la cola?</h2>
+    <p id="removeAllMessage" class="modal-copy"></p>
+    <form method="dialog" class="confirmation-actions">
+      <button value="no" autofocus>No</button>
+      <button value="yes" class="danger-button">Sí</button>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast hidden"></div>
   <script src="feedback-policy.js"></script>
   <script src="queue-policy.js"></script>
+  <script src="studio.js"></script>
   <script src="app.js"></script>
+  <script src="output-chat-loader.js"></script>
 </body>
 </html>

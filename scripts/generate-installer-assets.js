@@ -9,11 +9,10 @@ app.on('window-all-closed', (event) => event.preventDefault());
 const projectRoot = path.resolve(__dirname, '..');
 const buildDir = path.join(projectRoot, 'build');
 const brandDir = path.join(buildDir, 'brand');
-const masterDir = path.join(brandDir, 'masters');
 const qaDir = path.join(brandDir, 'qa');
-const logoPath = path.join(masterDir, 'SAOViVO_Logo_Turquesa.svg');
-const legendPath = path.join(masterDir, 'SAOViVO_Leyenda_Turquesa.svg');
-const carbonPath = path.join(process.env.APPDATA || '', 'Adobe', 'CoreSync', 'plugins', 'livetype', 'w', '5558');
+const studioBrand = path.join(__dirname, '..', 'src', 'renderer', 'assets', 'brand');
+const logoPath = path.join(studioBrand, 'SV-Studio.svg');
+const legendPath = path.join(studioBrand, 'SAOViVO_Leyenda_Studio.svg');
 
 function readInlineSvg(file) {
   return fs.readFileSync(file, 'utf8').replace(/^<\?xml[^>]*>\s*/i, '');
@@ -24,7 +23,7 @@ function htmlDocument({ width, height, layers = [], fontData = '' }) {
     ? `@font-face{font-family:Carbon;src:url(data:font/otf;base64,${fontData}) format('opentype');font-weight:700;}@font-face{font-family:Carbon-Bold;src:url(data:font/otf;base64,${fontData}) format('opentype');font-weight:700;}`
     : '';
   const markup = layers.map((layer) => `<div class="layer" style="left:${layer.left}px;top:${layer.top}px;width:${layer.width}px;height:${layer.height}px">${layer.svg}</div>`).join('');
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${fontCss}html,body{margin:0;width:${width}px;height:${height}px;overflow:hidden;background:#232322}.layer{position:absolute}.layer svg{display:block;width:100%;height:100%}</style></head><body>${markup}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${fontCss}html,body{margin:0;width:${width}px;height:${height}px;overflow:hidden;background:#ffffff}.layer{position:absolute}.layer svg{display:block;width:100%;height:100%}</style></head><body>${markup}</body></html>`;
 }
 
 async function renderPage({ width, height, layers, fontData }) {
@@ -35,7 +34,7 @@ async function renderPage({ width, height, layers, fontData }) {
     useContentSize: true,
     frame: false,
     show: false,
-    backgroundColor: '#232322',
+    backgroundColor: '#ffffff',
     webPreferences: { backgroundThrottling: false }
   });
   try {
@@ -71,8 +70,28 @@ function assertOpaque(image, label) {
   for (const [x, y] of corners) {
     const offset = (y * width + x) * 4;
     const [blue, green, red] = bitmap.subarray(offset, offset + 3);
-    if (red !== 35 || green !== 35 || blue !== 34) throw new Error(`${label} no conserva #232322 en ${x},${y}`);
+    if (red !== 255 || green !== 255 || blue !== 255) throw new Error(`${label} no conserva #ffffff en ${x},${y}`);
   }
+}
+
+// Match the requested white tile on Windows, including the taskbar sizes.
+function roundIcon(image) {
+  const { width, height } = image.getSize();
+  const bitmap = image.toBitmap();
+  const radius = width * 0.225;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const dx = Math.max(0, radius - Math.min(x + 0.5, width - x - 0.5));
+      const dy = Math.max(0, radius - Math.min(y + 0.5, height - y - 0.5));
+      if (!dx || !dy) continue;
+      const coverage = Math.min(1, Math.max(0, radius + 0.5 - Math.hypot(dx, dy)));
+      const offset = (y * width + x) * 4;
+      for (let channel = 0; channel < 4; channel++) {
+        bitmap[offset + channel] = Math.round(bitmap[offset + channel] * coverage);
+      }
+    }
+  }
+  return nativeImage.createFromBitmap(bitmap, { width, height });
 }
 
 function createIco(entries) {
@@ -134,49 +153,29 @@ async function main() {
       fs.rmSync(path.join(qaDir, file), { force: true });
     }
   }
-  if (!fs.existsSync(logoPath) || !fs.existsSync(legendPath)) throw new Error('Faltan los SVG maestros turquesa del instalador.');
-  if (!fs.existsSync(carbonPath)) throw new Error('Carbon Bold no está activa en Adobe Fonts. Activala antes de regenerar la gráfica lateral.');
-
   const logoSvg = readInlineSvg(logoPath);
   const legendSvg = readInlineSvg(legendPath);
-  const fontData = fs.readFileSync(carbonPath).toString('base64');
-
-  const iconScale = 896 / 637;
-  const iconLayer = {
-    svg: logoSvg,
-    left: 64 - 640 * iconScale,
-    top: 277.8 - 375 * iconScale,
-    width: 1920 * iconScale,
-    height: 1080 * iconScale
-  };
-  const iconMaster = await renderPage({ width: 1024, height: 1024, layers: [iconLayer] });
+  const iconLayer = { svg: logoSvg, left: 0, top: 0, width: 768, height: 768 };
+  const iconMaster = await renderPage({ width: 768, height: 768, layers: [iconLayer] });
   assertOpaque(iconMaster, 'Icon master');
-  fs.writeFileSync(path.join(brandDir, 'SAOViVO-icon-master.png'), iconMaster.toPNG());
+  fs.writeFileSync(path.join(brandDir, 'SAOViVO-icon-master.png'), roundIcon(iconMaster).toPNG());
 
   const iconSizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
   const iconEntries = iconSizes.map((size) => {
     const resized = iconMaster.resize({ width: size, height: size, quality: 'best' });
     assertOpaque(resized, `Icon ${size}`);
-    const png = resized.toPNG();
+    const png = roundIcon(resized).toPNG();
+    if (size === 256) fs.writeFileSync(path.join(studioBrand, 'SV-Studio.png'), png);
     fs.writeFileSync(path.join(qaDir, `icon-${size}.png`), png);
     return { size, png };
   });
   fs.writeFileSync(path.join(buildDir, 'SAOViVO.ico'), createIco(iconEntries));
 
-  const sidebarScale = 140 / 637;
-  const sidebarLeft = 12 - 640 * sidebarScale;
-  const sidebarTop = 24 + (74 - 333 * sidebarScale) / 2 - 375 * sidebarScale;
-  const sidebarLayer = {
-    left: sidebarLeft,
-    top: sidebarTop,
-    width: 1920 * sidebarScale,
-    height: 1080 * sidebarScale
-  };
   const sidebar = await renderPage({
-    width: 164,
-    height: 314,
-    fontData,
-    layers: [{ ...sidebarLayer, svg: logoSvg }, { ...sidebarLayer, svg: legendSvg }]
+    width: 164, height: 314, layers: [
+      { left: 8, top: 18, width: 148, height: 90, svg: logoSvg },
+      { left: 28, top: 112, width: 108, height: 20, svg: legendSvg }
+    ]
   });
   assertOpaque(sidebar, 'Installer sidebar');
   fs.writeFileSync(path.join(qaDir, 'installerSidebar.png'), sidebar.toPNG());

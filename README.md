@@ -2,7 +2,7 @@
 
 App de escritorio para convertir archivos MP4 locales, videos propios de YouTube o una cola combinada en una transmisión en vivo continua.
 
-**Versión vigente: SAOViVO 2.0.1 para Windows.**
+**Versión vigente: SAOViVO 2.0.14 para Windows.**
 
 ## Proyecto y mantenimiento
 
@@ -14,12 +14,9 @@ Contacto actual del proyecto: [saovivoapp@gmail.com](mailto:saovivoapp@gmail.com
 
 ## Descargar
 
-La versión vigente se publica en [GitHub Releases](https://github.com/SAOViVO/saovivo/releases/latest):
+[Descargar SAOViVO 2.0.14 para Windows x64](https://github.com/SAOViVO/saovivo/releases/download/v2.0.14/SAOViVO-Setup-2.0.14.exe)
 
-- `SAOViVO-Setup-2.0.1.exe`: instalador asistido.
-- `SAOViVO-2.0.1-portable.exe`: versión portable.
-
-La primera publicación puede no contar todavía con firma digital. En ese caso Windows mostrará `Editor desconocido`; los hashes SHA-256 de cada archivo se publicarán en las notas del Release. La firma gratuita para las siguientes builds se gestionará con SignPath Foundation.
+El instalador de esta versión está sin firma digital. Windows puede indicar «Editor desconocido». Compará el SHA-256 con el publicado en [las notas de la versión](https://github.com/SAOViVO/saovivo/releases/tag/v2.0.14).
 
 ## Identidad de marca
 
@@ -27,15 +24,12 @@ La identidad visual y verbal se rige por `docs/brand/IDENTIDAD_BASE.md`. La marc
 
 ## Primera prueba
 
-1. Abrí YouTube Studio y creá o programá una transmisión.
-2. Copiá la **clave de transmisión**. No copies la URL del panel.
-3. Ejecutá `npm start` (o abrí el `.exe` portable generado en `dist`).
-4. Tocá el engranaje de abajo a la izquierda, pegá la clave y guardá.
-5. Pegá un link de video/playlist de YouTube o tocá **ARCHIVOS** para seleccionar uno o varios MP4 de la computadora.
-6. Cada video empieza a prepararse apenas entra a la cola. Cuando el buffer inicial indique **Listo para transmitir**, tocá **START STREAM**; el resto continúa en segundo plano.
-7. Cuando YouTube Studio indique que recibe señal, iniciá la emisión desde Studio si el evento no está configurado para comenzar automáticamente.
-
-El segundo toque sobre el botón (**STOP STREAM**) termina la señal. Con **LOOP ON**, la cola vuelve al primer video sin cerrar la conexión con YouTube. Durante el vivo podés agregar fuentes, reordenar los videos pendientes y usar **ANTERIOR** o **SIGUIENTE** sin detener deliberadamente la salida.
+1. Instalá SAOViVO y creá un proyecto. En **Cargar** elegí un video local o un enlace de YouTube.
+2. Revisá el orden, la duración y el bucle. Podés preparar la cola sin transmitir.
+3. Si usás Codex, elegí **Cargar → Recibir desde Codex → Conectar con Codex**. Volvé a abrir Codex y pedile que cree un borrador. Consultá la [guía del puente local](docs/ASTRA-MCP.md).
+4. Para usar el chat opcional, tocá **Conectar con ChatGPT** debajo del cuadro de texto. La conexión también configura el puente local de Codex.
+5. Para emitir, prepará el evento en YouTube Studio. Guardá la clave de transmisión en Configuración. Solo cuando estés listo, pulsá **Iniciar vivo** y controlá la recepción en YouTube Studio.
+6. Al terminar, detené la señal en SAOViVO y comprobá que el evento haya terminado en YouTube Studio.
 
 ## Requisitos y comportamiento
 
@@ -57,11 +51,17 @@ El segundo toque sobre el botón (**STOP STREAM**) termina la señal. Con **LOOP
 ## Desarrollo
 
 ```powershell
-npm install
+npm ci
 npm start
 ```
 
-Crear el portable:
+Antes de empaquetar en Windows x64, prepará los componentes externos con PowerShell. El script descarga los binarios oficiales de Codex, Deno e yt-dlp y verifica sus hashes.
+
+```powershell
+./scripts/prepare-windows-runtime.ps1
+```
+
+Crear el portable para desarrollo local sin registrar el conector:
 
 ```powershell
 npm run dist

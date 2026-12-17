@@ -49,12 +49,17 @@ test('reads local MP4 metadata without downloading or invoking yt-dlp', async ()
   const second = path.join(root, 'Primero alfabéticamente.mp4');
   await fs.writeFile(first, 'fixture');
   await fs.writeFile(second, 'fixture');
-  const engine = makeEngine(root);
+  const notices = [];
+  const engine = makeEngine(root, event => notices.push(event));
   let youtubeRuntimeCalls = 0;
   engine.ensureYouTubeRuntime = async () => { youtubeRuntimeCalls += 1; };
   engine.inspectMedia = async () => ({ hasVideo: true, hasAudio: true, duration: 91 });
 
+  const [preview] = await engine.getLocalMetadata([first], { announce: false });
+  assert.equal(preview.localPath, first);
+  assert.equal(notices.some(event => event.type === 'success'), false);
   const items = await engine.getLocalMetadata([first, second]);
+  assert.equal(notices.filter(event => event.type === 'success').length, 1);
   const [item] = items;
 
   assert.equal(item.sourceType, 'local');

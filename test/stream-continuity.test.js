@@ -148,3 +148,58 @@ test('idempotent stop logs one requested/completed pair with a normalized reason
   assert.match(log, /"transitionReason": "manual_stop"/);
   await fs.rm(root, { recursive: true, force: true });
 });
+
+test('publisher keeps flash and tone aligned across three natural loops', { timeout: 85000 }, async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'saovivo-loop-sync-'));
+  const source = path.join(root, 'flash-and-tone.mp4');
+  const output = path.join(root, 'loop-output.flv');
+  const events = [];
+  const engine = makeEngine(root, events, output);
+  try {
+    const fixture = spawnSync(ffmpegPath, [
+      '-y', '-hide_banner', '-loglevel', 'error',
+      '-f', 'lavfi', '-i', "color=black:s=320x180:r=30:d=2,drawbox=color=white:t=fill:enable='between(t,0.5,0.74)'",
+      '-f', 'lavfi', '-i', "aevalsrc='0.4*sin(2*PI*1000*t)*between(t,0.5,0.74)':s=44100:d=2.07",
+      '-c:v', 'libx264', '-c:a', 'aac', '-ac', '2', source
+    ], { windowsHide: true, encoding: 'utf8' });
+    assert.equal(fixture.status, 0, fixture.stderr);
+    await engine.initialize();
+    const [item] = await engine.getLocalMetadata([source]);
+    const queue = Array.from({ length: 6 }, (_, index) => ({ ...item, id: item.id + '-' + index }));
+    await engine.start({ queue, streamKey: 'integration-test-key', loop: true });
+    await waitFor(() => events.filter(event =>
+      event.type === 'progress' && event.activeItemId === queue[5].id && event.elapsed === 0
+    ).length >= 3, 65000);
+    await new Promise(resolve => setTimeout(resolve, 1400));
+    await engine.stop('Fin de prueba.', 'success', { origin: 'test', reason: 'manual_stop' });
+
+    // A monotone output can still be much longer than its inputs if a
+    // timestamp reset inserts silence or duplicates frames at a transition.
+    for (const kind of ['audio', 'video']) {
+      const pts = mediaTimestamps(output, kind);
+      assertContinuous(pts, 0.05, kind);
+      assert.ok(pts.at(-1) >= 34 && pts.at(-1) < 39, kind + ' ended at ' + pts.at(-1));
+    }
+    const trace = spawnSync(ffmpegPath, [
+      '-hide_banner', '-loglevel', 'info', '-i', output,
+      '-vf', 'blackdetect=d=0.1', '-af', 'silencedetect=n=-30dB:d=0.1', '-f', 'null', '-'
+    ], { windowsHide: true, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+    assert.equal(trace.status, 0, trace.stderr);
+    const flashes = [...trace.stderr.matchAll(/black_end:([\d.]+)/g)].map(match => Number(match[1]));
+    const tones = [...trace.stderr.matchAll(/silence_end: ([\d.]+)/g)].map(match => Number(match[1]));
+    assert.ok(flashes.length >= 18, 'Debe salir un destello por clip.');
+    assert.ok(tones.length >= 18, 'Debe salir un tono por clip.');
+    // The detectors may emit a final black or silent interval at EOF.
+    const offsets = flashes.slice(0, 18).map((flash, index) => tones[index] - flash);
+    const rounds = [0, 1, 2].map(index => {
+      const group = offsets.slice(index * 6, (index + 1) * 6);
+      return Math.max(...group.map(Math.abs));
+    });
+    console.log('Desfase máximo por vuelta (ms): ' + rounds.map(seconds => (seconds * 1000).toFixed(1)).join(', '));
+    assert.ok(Math.max(...rounds) <= 0.07, 'Excedió 70 ms de desfase: ' + offsets.join(', '));
+    assert.ok(Math.abs(offsets.at(-1) - offsets[0]) <= 0.05, 'El desfase se acumuló entre las tres vueltas.');
+  } finally {
+    await engine.shutdown();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
