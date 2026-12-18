@@ -1,0 +1,93 @@
+name: Clean Windows install and local MCP 2.0.15
+on:
+  push:
+    branches: [qa/verify-windows-2.0.15]
+permissions: {}
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - name: Check installer, default path and documented MCP config
+        shell: python -u {0}
+        run: |
+          import hashlib, json, os, platform, shutil, subprocess, time, urllib.request
+          from pathlib import Path
+
+          print("Clean runner:", platform.platform(), os.environ.get("ImageOS"), flush=True)
+          local = Path(os.environ["LOCALAPPDATA"])
+          root = local / "Programs" / "saovivo-studio-piloto"
+          assert not root.exists() and not (local / "SAOViVO Studio" / "bridge").exists()
+          print("No previous install or bridge")
+          installer = Path(os.environ["RUNNER_TEMP"]) / "SAOViVO-Setup-2.0.15.exe"
+          url = "https://github.com/SAOViVO/saovivo/releases/download/v2.0.15/" + installer.name
+          with urllib.request.urlopen(url, timeout=90) as response, installer.open("wb") as out:
+              shutil.copyfileobj(response, out)
+          with installer.open("rb") as f:
+              digest = hashlib.file_digest(f, "sha256").hexdigest()
+          print("Release:", installer.stat().st_size, digest, flush=True)
+          assert installer.stat().st_size == 243149833
+          assert digest == "343a0f8932a6a87febf6cb26005b619831ecc0c25842e3423a03d91ba48308c2"
+          subprocess.run([str(installer), "/S"], timeout=150, check=True)
+          print("Installed:", list((local / "Programs").rglob("SAOViVO.exe")), flush=True)
+          exe = root / "SAOViVO.exe"
+          assert exe.is_file(), "Default path changed"
+          version = subprocess.check_output(["pwsh","-NoProfile","-Command","(Get-Item -LiteralPath $env:QA_EXE).VersionInfo.ProductVersion"],env=dict(os.environ,QA_EXE=str(exe)),text=True).strip()
+          print("Product version:", version)
+          assert version in ("2.0.15","2.0.15.0")
+
+          # Public Windows config from https://saovivo.com/mcp/ (#cfg), pinned for this release.
+          cfg = json.loads(r'''{
+            "mcpServers": {
+              "saovivo": {
+                "command": "C:\\Users\\YOU\\AppData\\Local\\Programs\\saovivo-studio-piloto\\SAOViVO.exe",
+                "args": ["C:\\Users\\YOU\\AppData\\Local\\Programs\\saovivo-studio-piloto\\resources\\app.asar\\scripts\\saovivo-mcp.js"],
+                "env": {
+                  "ELECTRON_RUN_AS_NODE": "1",
+                  "LOCALAPPDATA": "C:\\Users\\YOU\\AppData\\Local",
+                  "SystemRoot": "C:\\Windows"
+                }
+              }
+            }
+          }'''.replace("YOU", os.environ["USERNAME"]))["mcpServers"]["saovivo"]
+          assert Path(cfg["command"]) == exe
+          assert cfg["args"] == [str(root / "resources" / "app.asar" / "scripts" / "saovivo-mcp.js")]
+          assert Path(cfg["env"]["LOCALAPPDATA"]) == local
+          assert Path(cfg["env"]["SystemRoot"]) == Path(os.environ["SystemRoot"])
+          app = subprocess.Popen([str(exe)])
+          time.sleep(6)
+          p = subprocess.Popen([cfg["command"], *cfg["args"]], env=dict(os.environ, **cfg["env"]),
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+          def rpc(method, params, number=None):
+              request = dict(jsonrpc="2.0", method=method, params=params)
+              if number is not None:
+                  request["id"] = number
+              print(json.dumps(request), file=p.stdin, flush=True)
+              if number is not None:
+                  while True:
+                      line = p.stdout.readline()
+                      assert line, "MCP exited"
+                      obj = json.loads(line)
+                      if obj.get("id") == number:
+                          assert "result" in obj, obj
+                          return obj["result"]
+          try:
+              info = rpc("initialize",dict(protocolVersion="2025-03-26",capabilities={},clientInfo=dict(name="QA",version="1")),1)
+              print("Local MCP:", info["serverInfo"], flush=True)
+              rpc("notifications/initialized", {})
+              names = sorted(t["name"] for t in rpc("tools/list",{},2)["tools"])
+              print("Tools:", names, flush=True)
+              assert {"crear_stream","listar_streams","consultar_cola"} <= set(names)
+              for i in range(15):
+                  resp = rpc("tools/call",dict(name="listar_streams",arguments={}),3+i)
+                  if not resp.get("isError"):
+                      break
+                  time.sleep(1)
+              assert not resp.get("isError"), resp
+              data = json.loads(resp["content"][0]["text"])
+              print("listar_streams:", len(data["sesiones"]), "live:", data["emitiendo"], "fresh:", data["reciente"])
+              assert data["reciente"] and data["emitiendo"] is False
+          finally:
+              p.terminate()
+              if app.poll() is None:
+                  app.terminate()
