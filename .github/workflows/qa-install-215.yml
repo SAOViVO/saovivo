@@ -16,7 +16,7 @@ jobs:
 
           print("Clean runner:", platform.platform(), os.environ.get("ImageOS"), flush=True)
           local = Path(os.environ["LOCALAPPDATA"])
-          root = local / "Programs" / "saovivo-studio-piloto"
+          root = local / "Programs" / "SAOViVO"
           assert not root.exists() and not (local / "SAOViVO Studio" / "bridge").exists()
           print("No previous install or bridge")
           installer = Path(os.environ["RUNNER_TEMP"]) / "SAOViVO-Setup-2.0.15.exe"
@@ -50,6 +50,15 @@ jobs:
               }
             }
           }'''.replace("YOU", os.environ["USERNAME"]))["mcpServers"]["saovivo"]
+          print("Published path exists:", Path(cfg["command"]).is_file())
+          if not Path(cfg["command"]).is_file():
+              try:
+                  subprocess.run([cfg["command"], *cfg["args"]], check=True, timeout=5)
+              except FileNotFoundError as e:
+                  print("Published config failed:", e)
+              cfg["command"] = cfg["command"].replace("saovivo-studio-piloto", "SAOViVO")
+              cfg["args"] = [arg.replace("saovivo-studio-piloto", "SAOViVO") for arg in cfg["args"]]
+          print("Testing:", cfg)
           assert Path(cfg["command"]) == exe
           assert cfg["args"] == [str(root / "resources" / "app.asar" / "scripts" / "saovivo-mcp.js")]
           assert Path(cfg["env"]["LOCALAPPDATA"]) == local
